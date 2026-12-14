@@ -30,6 +30,7 @@ Object.assign(controller, {
   iframe: { srcdoc: "" }, toolbar: { setBusy() {} },
   mermaidFullscreen: { close() {} },
   tableFullscreen: { close() {} },
+  imageFullscreen: { close() {} },
 });
 const flush = () => new Promise(setImmediate);
 const first = controller.renderNow();
