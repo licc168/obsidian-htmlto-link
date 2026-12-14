@@ -12,6 +12,8 @@ export interface UploadedAssetRecord {
 export interface NoteShareRecord {
 	slug: string;
 	updateToken: string;
+	/** 上一次发布成功的服务端版本号，旧版插件的记录可能没有。 */
+	revision?: number;
 	url: string;
 	updatedAt: string;
 	/** 最近一次服务端返回的归属状态；旧配置缺失时保持兼容 */

@@ -70,7 +70,8 @@ assert.equal(
 	false,
 );
 
-assert.equal(autoUpdateFailureAction(404, false), "drop");
+assert.equal(autoUpdateFailureAction(404, false), "pause");
+assert.equal(autoUpdateFailureAction(409, false), "pause");
 assert.equal(autoUpdateFailureAction(403, false), "pause");
 assert.equal(autoUpdateFailureAction(401, false), "pause");
 assert.equal(autoUpdateFailureAction(429, false), "retry");

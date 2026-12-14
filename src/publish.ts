@@ -156,6 +156,9 @@ async function publishNoteContent(
 	}
 
 	const existing = getNoteShare(plugin, file);
+	if (existing && (!existing.slug || !existing.updateToken)) {
+		throw new Error(t("incompleteShareRecord"));
+	}
 	const result = await createSharePage(plugin.settings, {
 		content,
 		title: file.basename,
@@ -163,7 +166,13 @@ async function publishNoteContent(
 		themeClass,
 		slug: existing?.slug,
 		updateToken: existing?.updateToken,
-	});
+		baseRevision: existing?.revision,
+	}, (revision) => confirmShareAction(
+		plugin,
+		t("shareConflictTitle"),
+		t("shareConflictConfirm", { note: file.basename, revision }),
+		t("overwriteShare"),
+	));
 
 	const url = result.url;
 	const slug = result.slug || existing?.slug;
@@ -191,6 +200,7 @@ async function publishNoteContent(
 		await saveNoteShare(plugin, file, {
 			slug,
 			updateToken,
+			revision: result.revision,
 			url,
 			updatedAt: new Date().toISOString(),
 			temporary: result.temporary,
@@ -401,27 +411,18 @@ export async function deleteShareActiveNote(
 	await deleteShareNote(plugin, view.file);
 }
 
-export async function deleteShareNote(
+function confirmShareAction(
 	plugin: HtmltoLinkPlugin,
-	file: TFile,
-): Promise<void> {
-
-	const record = getNoteShare(plugin, file);
-	if (!record) {
-		new Notice(t("noShareToDelete"));
-		return;
-	}
-
-	// 确认弹窗
-	const noteName = file.basename;
-	const confirmed = await new Promise<boolean>((resolve) => {
+	title: string,
+	message: string,
+	action: string,
+): Promise<boolean> {
+	return new Promise<boolean>((resolve) => {
 		let resolved = false;
 		class ConfirmModal extends Modal {
 			onOpen() {
-				this.titleEl.setText(t("deleteConfirmTitle"));
-				this.contentEl.createEl("p", {
-					text: t("deleteConfirmMsg", { note: noteName }),
-				});
+				this.titleEl.setText(title);
+				this.contentEl.createEl("p", { text: message });
 				const btnRow = this.contentEl.createDiv({ cls: "modal-button-container" });
 				const cancelBtn = btnRow.createEl("button", { text: t("deleteConfirmNo") });
 				cancelBtn.addEventListener("click", () => {
@@ -429,11 +430,11 @@ export async function deleteShareNote(
 					resolve(false);
 					this.close();
 				});
-				const deleteBtn = btnRow.createEl("button", {
-					text: t("deleteConfirmYes"),
+				const confirmBtn = btnRow.createEl("button", {
+					text: action,
 					cls: "mod-warning",
 				});
-				deleteBtn.addEventListener("click", () => {
+				confirmBtn.addEventListener("click", () => {
 					resolved = true;
 					resolve(true);
 					this.close();
@@ -445,7 +446,23 @@ export async function deleteShareNote(
 		}
 		new ConfirmModal(plugin.app).open();
 	});
+}
 
+export async function deleteShareNote(
+	plugin: HtmltoLinkPlugin,
+	file: TFile,
+): Promise<void> {
+	const record = getNoteShare(plugin, file);
+	if (!record) {
+		new Notice(t("noShareToDelete"));
+		return;
+	}
+	const confirmed = await confirmShareAction(
+		plugin,
+		t("deleteConfirmTitle"),
+		t("deleteConfirmMsg", { note: file.basename }),
+		t("deleteConfirmYes"),
+	);
 	if (!confirmed) return;
 
 	const notice = new Notice(t("deletingNotice"), 0);

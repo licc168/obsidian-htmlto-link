@@ -1,7 +1,7 @@
 /** Idle delay after a save before updating the public share. */
 export const AUTO_UPDATE_DEBOUNCE_MS = 2000;
 
-export type AutoUpdateFailureAction = "drop" | "pause" | "retry";
+export type AutoUpdateFailureAction = "pause" | "retry";
 
 export type Clock = {
 	setTimeout: (fn: () => void | Promise<void>, ms: number) => number;
@@ -48,8 +48,7 @@ export function shouldSkipUnchanged(
 
 /**
  * Auto-update must never mint a new URL.
- * 404 → drop the local share record (page is gone).
- * Other 4xx → pause until the user shares again.
+ * Keep the binding on 404 too, so manual retry cannot accidentally create a new page.
  * Network / 429 → retry on the next save.
  */
 export function autoUpdateFailureAction(
@@ -57,7 +56,6 @@ export function autoUpdateFailureAction(
 	isNetwork: boolean,
 ): AutoUpdateFailureAction {
 	if (isNetwork) return "retry";
-	if (status === 404) return "drop";
 	if (status === 429) return "retry";
 	if (status !== undefined && status >= 400) return "pause";
 	return "retry";

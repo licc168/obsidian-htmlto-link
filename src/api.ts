@@ -8,7 +8,7 @@ import {
 	parseJsonObject,
 } from "./json";
 
-/** 区分网络错误与业务错误，便于上层决定是否回退到新建 */
+/** 区分网络错误与业务错误，供自动更新判断是否暂停。 */
 export class ApiError extends Error {
 	isNetwork: boolean;
 	status?: number;
@@ -30,6 +30,7 @@ export interface CreateShareRequest {
 	slug?: string;
 	/** 创建时返回的更新令牌 */
 	updateToken?: string;
+	baseRevision?: number;
 }
 
 export interface CreateShareResponse {
@@ -44,10 +45,19 @@ export interface CreateShareResponse {
 	/** 链接过期时间（ISO 字符串） */
 	expiresAt?: string;
 	error?: string;
+	code?: string;
+	revision?: number;
+	currentRevision?: number;
 }
 
 export interface CreateShareResult extends CreateShareResponse {
 	url: string;
+}
+
+function validRevision(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+		? value
+		: undefined;
 }
 
 function parseCreateShareResponse(text: string): CreateShareResponse {
@@ -62,6 +72,9 @@ function parseCreateShareResponse(text: string): CreateShareResponse {
 		temporary: optionalBoolean(object, "temporary"),
 		expiresAt: optionalString(object, "expiresAt"),
 		error: optionalString(object, "error"),
+		code: optionalString(object, "code"),
+		revision: validRevision(object.revision),
+		currentRevision: validRevision(object.currentRevision),
 	};
 }
 
@@ -85,6 +98,7 @@ function buildBody(
 	}
 	if (includeToken && payload.updateToken) {
 		body.updateToken = payload.updateToken;
+		body.baseRevision = validRevision(payload.baseRevision);
 	}
 
 	return body;
@@ -206,22 +220,41 @@ export async function deleteSharePage(
 export async function updateSharePage(
 	settings: HtmltoLinkSettings,
 	payload: CreateShareRequest,
+	confirmOverwrite?: (revision: number) => Promise<boolean>,
 ): Promise<CreateShareResult> {
 	const slug = payload.slug;
 	const updateToken = payload.updateToken;
 	if (!slug || !updateToken) {
-		throw new ApiError(t("noUrl"), false);
+		throw new ApiError(t("incompleteShareRecord"));
 	}
 
 	const base = settings.apiBaseUrl.replace(/\/+$/, "");
 	const apiToken = settings.apiToken.trim();
 	const updateUrl = `${base}/api/shares/${encodeURIComponent(slug)}`;
-	const { status, data } = await requestJson(
+	const put = (baseRevision?: number) => requestJson(
 		updateUrl,
 		"PUT",
-		buildBody(settings, payload, true),
+		buildBody(settings, { ...payload, baseRevision }, true),
 		apiToken,
 	);
+
+	let { status, data } = await put(payload.baseRevision);
+	const current = data.currentRevision;
+	if (
+		status === 409 && current !== undefined &&
+		(data.code === "REVISION_REQUIRED" || data.code === "REVISION_CONFLICT")
+	) {
+		// 旧版不存版本号。只有首版确定没被他人编辑过，才允许自动补版本重试。
+		const initialShare = payload.baseRevision === undefined &&
+			data.code === "REVISION_REQUIRED" && current === 1;
+		if (initialShare || (confirmOverwrite && current !== payload.baseRevision && await confirmOverwrite(current))) {
+			// 只重试一次；确认期间若又有更新，交给服务器再次拦截。
+			({ status, data } = await put(current));
+		}
+	}
+	if (status === 409) throw new ApiError(t("shareConflict"), false, status);
+	if (status === 404) throw new ApiError(t("shareMissing"), false, status);
+	if (data.slug && data.slug !== slug) throw new ApiError(t("unexpectedShare"));
 
 	return finalizeResponse(settings, base, status, {
 		...data,
@@ -231,51 +264,17 @@ export async function updateSharePage(
 	});
 }
 
-/**
- * 创建或更新分享页
- * - 有 slug + updateToken 时：PUT 更新同一 URL
- * - 更新失败（过期/无权限/接口不存在）：回退为 POST 新建
- */
+/** 仅首次分享允许新建；已有记录时任何更新错误都保留原链接。 */
 export async function createSharePage(
 	settings: HtmltoLinkSettings,
 	payload: CreateShareRequest,
+	confirmOverwrite?: (revision: number) => Promise<boolean>,
 ): Promise<CreateShareResult> {
+	if (payload.slug !== undefined || payload.updateToken !== undefined || payload.baseRevision !== undefined) {
+		return updateSharePage(settings, payload, confirmOverwrite);
+	}
 	const base = settings.apiBaseUrl.replace(/\/+$/, "");
 	const apiToken = settings.apiToken.trim();
-
-	// 1) 尝试更新已有分享
-	if (payload.slug && payload.updateToken) {
-		const updateUrl = `${base}/api/shares/${encodeURIComponent(payload.slug)}`;
-		try {
-			const { status, data } = await requestJson(
-				updateUrl,
-				"PUT",
-				buildBody(settings, payload, true),
-				apiToken,
-			);
-
-			// 404/403/405：分享失效或服务端尚未支持更新 → 走新建
-			if (status === 404 || status === 403 || status === 405) {
-				// fall through to create
-			} else {
-				return finalizeResponse(settings, base, status, {
-					...data,
-					// 更新成功时服务端可能不回传 token，沿用本地的
-					updateToken: data.updateToken || payload.updateToken,
-					slug: data.slug || payload.slug,
-					updated: true,
-				});
-			}
-		} catch (err: unknown) {
-			// 网络类错误直接抛出；业务失败则新建
-			if (err instanceof ApiError && err.isNetwork) {
-				throw err;
-			}
-			// fall through
-		}
-	}
-
-	// 2) 新建分享
 	const createUrl = `${base}/api/shares`;
 	const { status, data } = await requestJson(
 		createUrl,

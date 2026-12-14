@@ -116,11 +116,13 @@ async function autoUpdateSharedNote(
 			themeClass,
 			slug: record.slug,
 			updateToken: record.updateToken,
+			baseRevision: record.revision,
 		});
 
 		await saveShareRecord(plugin, path, {
 			slug: result.slug || record.slug,
 			updateToken: result.updateToken || record.updateToken,
+			revision: result.revision,
 			url: result.url || record.url,
 			updatedAt: new Date().toISOString(),
 			temporary: result.temporary,
@@ -144,15 +146,6 @@ async function handleAutoUpdateFailure(
 	const apiErr = err instanceof ApiError ? err : null;
 	const action = autoUpdateFailureAction(apiErr?.status, Boolean(apiErr?.isNetwork));
 	const message = err instanceof Error ? err.message : String(err);
-
-	if (action === "drop") {
-		if (plugin.settings.noteShares?.[path]) {
-			delete plugin.settings.noteShares[path];
-			await plugin.saveSettings();
-		}
-		new Notice(t("autoUpdateExpired"), 8000);
-		return;
-	}
 
 	if (action === "pause") {
 		await saveShareRecord(plugin, path, {
