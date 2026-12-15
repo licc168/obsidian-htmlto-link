@@ -101,6 +101,8 @@ body {
   overflow-x: auto;
   overflow-y: auto;
 }
+::highlight(preview-match) { background: #ffe884; color: #241800; }
+::highlight(preview-current) { background: #ff982f; color: #211000; }
 html { scroll-behavior: auto !important; }
 .share-layout,
 .share-export-target,

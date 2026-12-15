@@ -1,3 +1,4 @@
+import { PreviewSearch } from "./search";
 import { MarkdownView, Notice, TFile } from "obsidian";
 import type HtmltoLinkPlugin from "../main";
 import { prepareMarkdown, publishNote } from "../publish";
@@ -32,6 +33,7 @@ export class TemplatePreviewController {
 	private readonly root: HTMLElement;
 	private readonly overlay: HTMLElement;
 	private readonly iframe: HTMLIFrameElement;
+	private readonly search: PreviewSearch;
 	private readonly toolbar: TemplatePreviewToolbar;
 	private templateId = "";
 	private themeClass = "";
@@ -59,6 +61,7 @@ export class TemplatePreviewController {
 		this.toolbar = new TemplatePreviewToolbar(this.root, {
 			onTemplateChange: (templateId) => this.selectTemplate(templateId),
 			onThemeChange: (themeClass) => this.selectTheme(themeClass),
+			onFind: () => this.search.open(),
 			onPublish: () => {
 				if (this.view.file) void publishNote(this.plugin, this.view.file);
 			},
@@ -81,7 +84,12 @@ export class TemplatePreviewController {
 				sandbox: "allow-same-origin",
 			},
 		});
+		this.search = new PreviewSearch(this.root, this.iframe, () =>
+			Boolean(this.templateId) && this.plugin.app.workspace.getActiveViewOfType(MarkdownView) === this.view,
+		);
 		this.iframe.addEventListener("load", () => {
+			if (this.disposed || !this.templateId) return;
+			this.search.bindDocument();
 			this.bindPreviewCopyButtons();
 			this.bindPreviewToc();
 			this.bindMermaidFullscreen();
@@ -95,6 +103,7 @@ export class TemplatePreviewController {
 		this.disposed = true;
 		this.renderToken += 1;
 		if (this.debounceTimer !== null) window.clearTimeout(this.debounceTimer);
+		this.search.destroy();
 		this.mermaidFullscreen.destroy();
 		this.tableFullscreen.destroy();
 		this.imageFullscreen.destroy();
@@ -391,6 +400,7 @@ export class TemplatePreviewController {
 		this.root.toggleClass("htmlto-link-template-preview-active", visible);
 		this.originalContent.toggleClass("htmlto-link-template-preview-content-hidden", visible);
 		if (!visible) {
+			this.search.close();
 			this.iframe.srcdoc = "";
 			this.toolbar.setValue("", "");
 			this.mermaidFullscreen.close();

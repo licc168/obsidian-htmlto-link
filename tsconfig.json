@@ -11,7 +11,7 @@
 		"importHelpers": true,
 		"isolatedModules": true,
 		"skipLibCheck": true,
-		"lib": ["DOM", "ES5", "ES6", "ES7", "ES2017"],
+		"lib": ["DOM", "DOM.Iterable", "ES5", "ES6", "ES7", "ES2017"],
 		"paths": {
 			"obsidian": ["types/obsidian.d.ts"],
 			"mermaid": ["types/mermaid.d.ts"],

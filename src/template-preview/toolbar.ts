@@ -8,6 +8,7 @@ import { t } from "../i18n";
 export interface TemplatePreviewToolbarHandlers {
 	onTemplateChange: (templateId: string) => void;
 	onThemeChange: (themeClass: string) => void;
+	onFind: () => void;
 	onPublish: () => void;
 	onOpenSite: () => void;
 	onCollapsedChange: (collapsed: boolean) => void;
@@ -54,6 +55,19 @@ export class TemplatePreviewToolbar {
 		this.themeSelect.addEventListener("change", () => {
 			this.handlers.onThemeChange(this.themeSelect.value);
 		});
+
+		const find = body.createEl("button", {
+			cls: "htmlto-link-preview-find",
+			attr: { type: "button", title: t("previewFind"), "aria-label": t("previewFind") },
+		});
+		const icon = find.createSvg("svg", {
+			attr: {
+				viewBox: "0 0 24 24", width: "16", height: "16", fill: "none",
+				stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true",
+			},
+		});
+		icon.createSvg("path", { attr: { d: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6" } });
+		find.addEventListener("click", () => this.handlers.onFind());
 
 		this.publishButton = body.createEl("button", {
 			text: t("previewPublishButton"),

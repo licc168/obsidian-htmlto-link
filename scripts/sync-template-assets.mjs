@@ -47,7 +47,7 @@ async function readCss(fileName) {
 	return readFile(path.join(sourceDir, fileName), "utf8");
 }
 
-const commonCss = await readCss("common.css");
+const commonCss = [await readCss("common.css"), await readCss("warning.css")].join("\n");
 const styles = {};
 for (const [templateId, fileName] of Object.entries(templateCssFiles)) {
 	styles[templateId] = await readCss(fileName);
