@@ -26,10 +26,9 @@ body.share-page {
 .share-stage { display: flex; justify-content: center; width: 100%; }
 .share-card-shell { width: min(100%, 48rem); max-width: 48rem; min-width: 0; }
 .share-card-shell .card { width: 100%; max-width: 100%; margin: 0 auto; }
-.share-card-shell .card:not(.card-plain) {
-  background: #fff;
-  border-radius: 16px;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.14);
+:where(.share-card-shell .card:not(.card-plain)) {
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 8%), 0 16px 44px -20px rgb(15 23 42 / 24%);
 }
 .share-card-shell .card.card-plain { border-radius: 0; box-shadow: none; }
 .card-content-inner img { max-width: 100%; height: auto; }
@@ -165,8 +164,7 @@ html { scroll-behavior: auto !important; }
   margin: 0;
   table-layout: auto;
 }
-.share-card-shell .card-content-inner .markdown-table-wrapper :is(th, td),
-.share-card-shell .card-content-inner .table-wrapper :is(th, td) {
+:where(.share-card-shell .card-content-inner) :is(.markdown-table-wrapper, .table-wrapper) :is(th, td) {
   min-width: 7.5rem;
   overflow-wrap: normal;
   word-break: normal;
